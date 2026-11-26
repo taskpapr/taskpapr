@@ -445,7 +445,7 @@ codes=$(r "for u in / /manifest.webmanifest /sw.js /icons/maskable_512.png; do c
 # A share opened while logged out must survive sign-in: the redirect to
 # /login remembers where to come back to (lib/returnTo.js; test/return-to.js
 # covers the OAuth callback side).
-share_hdrs=$(r "curl -s -D - -o /dev/null 'localhost:$AUTH_PORT/?share_text=logged%20out%20share'")
+share_hdrs=$(r "curl -s -D - -o /dev/null -H 'Sec-Fetch-Mode: navigate' -H 'Sec-Fetch-Dest: document' -H 'Accept: text/html' 'localhost:$AUTH_PORT/?share_text=logged%20out%20share'")
 r "kill \$(cat $RUN_TMP/auth.pid); rm -f $RUN_TMP/auth.pid"
 [[ "$codes" == "302 200 200 200 " ]] \
   || fail "with sign-in required, expected / → 302 and manifest, worker, icon → 200; got: $codes"
@@ -611,6 +611,17 @@ st=$(share_url_state "share_text=$long") || fail "a long share did not open capt
   || { shot share-long; fail "a 700-character share: expected 500 characters and a note saying so, got $(jq -c '{len: (.value|length), note}' <<<"$st")"; }
 ok "a share too long for a task title is shortened, and the sheet says so"
 shot share-long
+droid type "x"
+[[ $(page 'document.getElementById("capture-note").classList.contains("hidden")') == true ]] \
+  || fail "the 'shortened' note stayed after the text was edited"
+ok "the note goes away once the text is edited"
+
+# Emoji count as two toward the limit (as the server and maxlength count),
+# and are never cut in half.
+emoji=$(printf '\xf0\x9f\x98\x80%.0s' $(seq 1 300))   # 300 × 😀 = 600 UTF-16 units
+st=$(share_url_state "share_text=$(uri "$emoji")") || fail "an emoji share did not open capture"
+[[ $(jq -r '.value | length' <<<"$st") == 250 && $(jq -r .note <<<"$st") == *shortened* ]] \
+  || fail "a 300-emoji share: expected 250 whole emoji (500 UTF-16 units) and a note, got $(jq -c '{len: (.value|length), note}' <<<"$st")"
 
 # 2. Editable before saving, and saved to the remembered tile.
 shared="Shared link $(date +%H%M%S)"

@@ -17,6 +17,7 @@
 const assert = require('assert/strict');
 const { spawn } = require('child_process');
 const fs = require('fs');
+const http = require('http');
 const os = require('os');
 const path = require('path');
 const { isSafePath, fitPath, takeReturnTo, COOKIE, MAX_PATH_LEN } = require('../lib/returnTo');
@@ -51,6 +52,14 @@ check('other hosts, odd schemes and the auth flow are not', () => {
 
 check('short paths are kept as they are', () => {
   assert.equal(fitPath('/?share_text=buy%20milk'), '/?share_text=buy%20milk');
+});
+
+check('the longest field is trimmed first, so a long title does not cost the link', () => {
+  const p = '/?share_title=' + encodeURIComponent('T'.repeat(3000)) + '&share_text=' + encodeURIComponent('Read https://ex.com/a');
+  const q = new URL(fitPath(p), 'http://x').searchParams;
+  assert.equal(q.get('share_text'), 'Read https://ex.com/a');
+  assert.equal(q.get('share_cut'), '1');
+  assert.ok(q.get('share_title').length > 100 && /^T+$/.test(q.get('share_title')));
 });
 
 check('a very long share is shortened to fit a cookie, and flagged', () => {
@@ -114,8 +123,23 @@ async function withServer(fn) {
   }
 }
 
+// node:http rather than fetch: fetch (undici) sets its own Sec-Fetch-Mode,
+// and these checks need to send what a browser would. Resolves to
+// { status, location, setCookies }.
+function get(url, { method = 'GET', headers = {} } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(url, { method, headers }, res => {
+      res.resume();
+      res.on('end', () => resolve({ status: res.statusCode, location: res.headers.location || '',
+                                    setCookies: res.headers['set-cookie'] || [] }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
 function returnCookie(res) {
-  const all = res.headers.getSetCookie();
+  const all = res.setCookies;
   const c = all.find(s => s.startsWith(`${COOKIE}=`));
   if (!c) return null;
   return { value: c.slice(COOKIE.length + 1).split(';')[0], attrs: c };
@@ -125,11 +149,13 @@ function returnCookie(res) {
   await withServer(async (base) => {
     const shared = '/?share_title=Example&share_text=' + encodeURIComponent('Look at this') +
                    '&share_url=' + encodeURIComponent('https://example.com/a?b=1&c=2');
-    const res = await fetch(base + shared, { redirect: 'manual' });
+    // What a browser sends when the user opens a page (fetch metadata).
+    const page = { 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document', Accept: 'text/html' };
+    const res = await get(base + shared, { headers: page });
     const cookie = returnCookie(res);
     check('logged-out share: redirected to /login with the return-to cookie set', () => {
       assert.equal(res.status, 302);
-      assert.match(res.headers.get('location'), /\/login$/);
+      assert.match(res.location, /\/login$/);
       assert.ok(cookie, 'no return-to cookie');
       assert.match(cookie.attrs, /HttpOnly/i);
       assert.match(cookie.attrs, /SameSite=Lax/i);
@@ -144,7 +170,7 @@ function returnCookie(res) {
     });
 
     const long = '/?share_text=' + encodeURIComponent('x'.repeat(6000));
-    const longRes = await fetch(base + long, { redirect: 'manual' });
+    const longRes = await get(base + long, { headers: page });
     const longCookie = returnCookie(longRes);
     check('logged-out share too big for a cookie: shortened and flagged, not dropped', () => {
       assert.ok(longCookie, 'no return-to cookie');
@@ -155,19 +181,31 @@ function returnCookie(res) {
       assert.ok(q.get('share_text').length > 1000);
     });
 
-    const plain = await fetch(`${base}/`, { redirect: 'manual' });
+    const asset = await get(`${base}/app.js`,
+      { headers: { 'Sec-Fetch-Mode': 'no-cors', 'Sec-Fetch-Dest': 'script', Accept: '*/*' } });
+    check('logged-out script/style requests (e.g. the service worker refreshing) are not remembered', () => {
+      assert.equal(asset.status, 302);
+      assert.equal(returnCookie(asset), null);
+    });
+
+    const oldBrowser = await get(`${base}/?share_text=x`, { headers: { Accept: 'text/html,*/*' } });
+    check('browsers without fetch metadata: an HTML page request is still remembered', () => {
+      assert.ok(returnCookie(oldBrowser), 'no return-to cookie');
+    });
+
+    const plain = await get(`${base}/`, { headers: page });
     check('plain / sets no cookie (nothing to come back to)', () => {
       assert.equal(plain.status, 302);
       assert.equal(returnCookie(plain), null);
     });
 
-    const api = await fetch(`${base}/api/tasks`, { redirect: 'manual' });
+    const api = await get(`${base}/api/tasks`);
     check('API requests get 401 and no cookie', () => {
       assert.equal(api.status, 401);
       assert.equal(returnCookie(api), null);
     });
 
-    const post = await fetch(`${base}/?share_text=x`, { method: 'POST', redirect: 'manual' });
+    const post = await get(`${base}/?share_text=x`, { method: 'POST', headers: page });
     check('non-GET requests are not remembered', () => assert.equal(returnCookie(post), null));
   });
 

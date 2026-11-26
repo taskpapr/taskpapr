@@ -110,6 +110,10 @@ jobs:
       - name: Run checkout customer-params test
         run: node test/checkout-customer-params.js
 
+      # Return-to across sign-in: same-origin only (no open redirect)
+      - name: Run return-to test
+        run: node test/return-to.js
+
       - name: Run API integration tests
         run: bash test/integration-api.sh http://localhost:3033
 

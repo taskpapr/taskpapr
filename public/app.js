@@ -4135,6 +4135,8 @@ async function submitCapture() {
   document.getElementById('capture-input').addEventListener('keydown', e => {
     if (e.key === 'Escape') closeCapture();
   });
+  // A note about the shared text stops being true once it's edited.
+  document.getElementById('capture-input').addEventListener('input', () => setCaptureNote(''));
   document.getElementById('phone-today-add').addEventListener('click', () => openCapture());
 })();
 
@@ -4142,7 +4144,7 @@ async function submitCapture() {
 // menu entry) arrives as ?share_title=&share_text=&share_url=. Apps fill these
 // inconsistently: Chrome sends the page title plus the link in text or url,
 // other apps put everything in text. Make one line of it, without repeats.
-const SHARE_PARAMS = ['share_title', 'share_text', 'share_url'];
+const SHARE_PARAMS = ['share_title', 'share_text', 'share_url'];   // also in lib/returnTo.js
 // share_cut=1: the server had to shorten shared text to carry it through
 // sign-in (lib/returnTo.js), so the note below says so.
 const SHARE_CUT_PARAM = 'share_cut';
@@ -4159,13 +4161,13 @@ function composeSharedTitle(title, text, url) {
 // Fits shared text into the capture field's limit (the server's title limit).
 // Returns the text and, when it had to be cut, a note saying so: the user sees
 // exactly what will be saved, never a silent truncation (tenet 15).
+// The limit counts UTF-16 code units, as the input's maxlength and the
+// server's length check do, so an emoji counts as two.
 function fitSharedTitle(composed, limit) {
-  const chars = Array.from(composed);   // don't split an emoji's surrogate pair
-  if (chars.length <= limit) return { text: composed, note: '' };
-  return {
-    text: chars.slice(0, limit).join(''),
-    note: `Shared text was shortened to ${limit} characters to fit a task title.`,
-  };
+  if (composed.length <= limit) return { text: composed, note: '' };
+  let text = composed.slice(0, limit);
+  if (/[\uD800-\uDBFF]$/.test(text)) text = text.slice(0, -1);   // don't split an emoji
+  return { text, note: `Shared text was shortened to fit a task title (${limit} characters).` };
 }
 
 // /?capture=1 (the app icon's "Add task" shortcut) and shared content
