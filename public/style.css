@@ -2220,6 +2220,12 @@ button {
   cursor: default;
 }
 
+.capture-note {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-mid);
+}
+
 .capture-error {
   font-size: 12px;
   line-height: 1.4;

@@ -150,12 +150,28 @@ asked.
 icons. If you install this app, uninstall the Chrome-installed one (long-press
 its icon → **Uninstall**). Your board is on the server, so nothing is lost.
 
+## Sharing into taskpapr
+
+The app is in Android's **Share** menu for text and links. Sharing opens
+taskpapr's quick capture with the shared text filled in, ready to edit and
+save to the tile you used last. It's the same capture screen as the "Add
+task" button, through the web app's share target (`share_target` in
+`public/manifest.webmanifest`, mirrored by the per-flavour `share_target`
+resource here).
+
+Chrome only passes the shared data on when the app is **verified** (no URL
+bar, see above). In the unverified fallback, the app opens but the share is
+dropped.
+
 ## Testing
 
 `test/android.sh` builds the staging APK on the emulator test host, installs
 it, launches it and checks that it opens taskpapr in a Trusted Web Activity.
 It loads only the staging sign-in page. See `test/mobile/README.md` for the
 test host.
+
+Sharing into the app is covered end to end by `test/mobile.sh`, which builds
+the staging flavour against its own throwaway server.
 
 ```bash
 MOBILE_TEST_HOST=user@test-host bash test/android.sh
