@@ -611,7 +611,8 @@ st=$(share_url_state "share_text=$long") || fail "a long share did not open capt
   || { shot share-long; fail "a 700-character share: expected 500 characters and a note saying so, got $(jq -c '{len: (.value|length), note}' <<<"$st")"; }
 ok "a share too long for a task title is shortened, and the sheet says so"
 shot share-long
-droid type "x"
+droid key 123   # KEYCODE_MOVE_END, then
+droid key 67    # KEYCODE_DEL: the field is full (maxlength), so typing would be refused
 [[ $(page 'document.getElementById("capture-note").classList.contains("hidden")') == true ]] \
   || fail "the 'shortened' note stayed after the text was edited"
 ok "the note goes away once the text is edited"
