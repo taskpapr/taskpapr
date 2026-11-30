@@ -7,8 +7,14 @@
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- The home-screen widget calls the taskpapr API itself (the web app's
+         traffic goes through Chrome, not this app). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
+        android:name=".TaskpaprApp"
         android:allowBackup="false"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:manageSpaceActivity="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"
@@ -72,6 +78,51 @@
                 android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL"
                 android:value="@string/launch_url" />
         </activity>
+
+        <!-- Home-screen widget (TASK-7.6): Today's tasks with a tick each. -->
+        <receiver
+            android:name=".widget.TodayWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/today_widget_info" />
+        </receiver>
+
+        <!-- Opens the web app at a path on this app's server (widget header,
+             + for quick capture, setup's "Open taskpapr Settings"). A
+             LauncherActivity like the app icon's, with the same settings, but
+             not exported: see widget/AppLinkActivity.kt. -->
+        <activity
+            android:name=".widget.AppLinkActivity"
+            android:exported="false">
+            <meta-data
+                android:name="android.support.customtabs.trusted.DEFAULT_URL"
+                android:value="@string/launch_url" />
+            <meta-data
+                android:name="android.support.customtabs.trusted.STATUS_BAR_COLOR"
+                android:resource="@color/brand_background" />
+            <meta-data
+                android:name="android.support.customtabs.trusted.NAVIGATION_BAR_COLOR"
+                android:resource="@color/brand_background" />
+            <meta-data
+                android:name="android.support.customtabs.trusted.FALLBACK_STRATEGY"
+                android:value="customtabs" />
+        </activity>
+
+        <!-- The widget's one-time setup (API key). Opened from the widget and
+             from the app icon's long-press "Widget settings". Exported only in
+             debug builds, so test/android.sh can open it with adb. -->
+        <activity
+            android:name=".widget.SetupActivity"
+            android:exported="${setupExported}"
+            android:label="@string/widget_settings_label"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 
     <queries>

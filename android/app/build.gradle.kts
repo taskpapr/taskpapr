@@ -2,6 +2,7 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 // One version for the whole product: versionName comes from the server's
@@ -71,6 +72,7 @@ android {
             dimension = "server"
             resValue("string", "app_name", "taskpapr")
             resValue("string", "launch_url", "https://app.taskpapr.com/")
+            resValue("string", "server_origin", "https://app.taskpapr.com")
             resValue("string", "asset_statements", assetStatements("https://app.taskpapr.com"))
             resValue("string", "share_target", shareTarget("https://app.taskpapr.com"))
         }
@@ -79,6 +81,7 @@ android {
             applicationIdSuffix = ".staging"
             resValue("string", "app_name", "taskpapr staging")
             resValue("string", "launch_url", "https://taskpapr-staging.onrender.com/")
+            resValue("string", "server_origin", "https://taskpapr-staging.onrender.com")
             resValue("string", "asset_statements", assetStatements("https://taskpapr-staging.onrender.com"))
             resValue("string", "share_target", shareTarget("https://taskpapr-staging.onrender.com"))
         }
@@ -99,14 +102,41 @@ android {
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release")
+            resValue("bool", "allow_origin_override", "false")
+            manifestPlaceholders["setupExported"] = "false"
         }
+        // Debug builds exist for tests (test/android.sh): a separate app ID so
+        // they never replace an installed release app, cleartext HTTP to
+        // localhost only (src/debug/res/xml), and a server origin that can be
+        // overridden so the widget can talk to a throwaway test server.
+        debug {
+            applicationIdSuffix = ".debug"
+            resValue("bool", "allow_origin_override", "true")
+            // Verify against the throwaway test server instead of the
+            // flavour's site, so tests see the real full-screen TWA. The
+            // server publishes this build's fingerprint in ANDROID_APP_LINKS.
+            resValue("string", "asset_statements", assetStatements(
+                providers.gradleProperty("taskpapr.testOrigin").orElse("http://localhost:3099").get()))
+            manifestPlaceholders["setupExported"] = "true"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 
     buildFeatures {
         resValues = true
+        compose = true
     }
 }
 
 dependencies {
     implementation("com.google.androidbrowserhelper:androidbrowserhelper:2.7.4")
+    // Home-screen widget (TASK-7.6). Glance renders Compose-style UI into
+    // RemoteViews; WorkManager runs the periodic background refresh.
+    // Everything else (HTTP, JSON, key encryption) uses platform APIs.
+    implementation("androidx.glance:glance-appwidget:1.2.0")
+    implementation("androidx.work:work-runtime:2.11.2")
 }

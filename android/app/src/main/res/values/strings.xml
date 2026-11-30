@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_label">taskpapr Today</string>
+    <string name="widget_description">Today\'s tasks. Tick to complete, + to capture.</string>
+    <string name="widget_settings_label">taskpapr widget</string>
+</resources>
