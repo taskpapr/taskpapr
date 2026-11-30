@@ -623,6 +623,7 @@ emoji=$(printf '\xf0\x9f\x98\x80%.0s' $(seq 1 300))   # 300 × 😀 = 600 UTF-16
 st=$(share_url_state "share_text=$(uri "$emoji")") || fail "an emoji share did not open capture"
 [[ $(jq -r '.value | length' <<<"$st") == 250 && $(jq -r .note <<<"$st") == *shortened* ]] \
   || fail "a 300-emoji share: expected 250 whole emoji (500 UTF-16 units) and a note, got $(jq -c '{len: (.value|length), note}' <<<"$st")"
+ok "emoji count toward the limit as the server counts them, and are never cut in half"
 
 # 2. Editable before saving, and saved to the remembered tile.
 shared="Shared link $(date +%H%M%S)"
