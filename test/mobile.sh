@@ -359,7 +359,13 @@ else shot resume-stale; fail "after returning to the app, '$today3' (flagged whi
 today4="Today four"
 id4=$(mk_today "$today4" 4) || fail "could not flag '$today4' for Today via the API"
 droid wait-for "$today4" 20 || { shot today4-not-live; fail "'$today4' flagged via the API did not appear on the Today screen"; }
-sleep 2   # let the refresh for that change settle before counting again
+# Then touch another task a second later, so '$today4' isn't the newest
+# updated_at: otherwise deleting it moves the old timestamp marker backwards
+# and the check would pass even without the counter.
+sleep 1.5
+curl -fs -X PATCH -H 'Content-Type: application/json' -d '{"notes":"touched after today four"}' \
+  "$API/api/tasks/$id1" >/dev/null || fail "could not touch '$today1' via the API"
+sleep 3   # let the refreshes for those changes settle before counting again
 [[ "$(page 'window.__catchUpMarker = 2; window.__refreshes = 0; document.visibilityState')" == visible ]] \
   || fail "could not mark the page before backgrounding it for the delete check"
 droid key 3; sleep 3
