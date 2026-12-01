@@ -21,7 +21,7 @@ module.exports = function register(app) {
     const quotaErr = await checkQuota('columns', 'user_id', uid, LIMITS.tiles, 'Tile');
     if (quotaErr) return res.status(429).json({ error: quotaErr });
     const info = await queries.columns.insert.run(uid, nameTrim, uid, x ?? 0, y ?? 0, width ?? 260, color ?? null);
-    emitUserChange(uid);
+    await emitUserChange(uid);
     res.json(await queries.columns.byId.get(info.id, uid));
   });
 
@@ -42,14 +42,14 @@ module.exports = function register(app) {
     if (color    !== undefined) await queries.columns.setColor.run(color, id, uid);
     if (hidden   !== undefined) await queries.columns.setHidden.run(hidden ? 1 : 0, id, uid);
     if (scale    !== undefined) await queries.columns.setScale.run(Math.max(0.5, Math.min(2.0, Number(scale))), id, uid);
-    emitUserChange(uid);
+    await emitUserChange(uid);
     res.json(await queries.columns.byId.get(id, uid));
   });
 
   app.delete('/api/columns/:id', async (req, res) => {
     const uid = req.user.id;
     await queries.columns.delete.run(parseInt(req.params.id), uid);
-    emitUserChange(uid);
+    await emitUserChange(uid);
     res.json({ ok: true });
   });
 

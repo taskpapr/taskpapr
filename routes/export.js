@@ -222,7 +222,7 @@ module.exports = function register(app) {
     // Fire-and-forget, but must catch: an unhandled rejection kills the process.
     wakeDormantTasks().catch(err => console.error('[import] dormancy sync failed:', err));
 
-    emitUserChange(uid);
+    await emitUserChange(uid);
 
     res.json({ ok: true, mode, imported: counts });
   });

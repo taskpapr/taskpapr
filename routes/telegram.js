@@ -5,6 +5,7 @@ const { queries, queryOne, queryRun }              = require('../db');
 const { LIMITS, asTrimmedString, checkQuota, escapeHtml } = require('../lib/helpers');
 const { checkDueTasks, sendTelegram }              = require('../services/notifications');
 const { requireAuth }                              = require('../auth');
+const { emitUserChange }                           = require('../lib/events');
 
 // ── Helpers ────────────────────────────────────────────────────
 
@@ -115,6 +116,7 @@ function registerPublic(app) {
       return;
     }
     await queries.tasks.insert.run(knownUser.id, taskTitle, captureTile.id, captureTile.id, null);
+    await emitUserChange(knownUser.id);
     console.log('[telegram/webhook] quick-capture', { userId: knownUser.id, taskTitle, tile: captureTile.name });
     sendTelegram(`✅ Added to <b>${escapeHtml(captureTile.name)}</b>: ${escapeHtml(taskTitle)}`, chatId);
   });

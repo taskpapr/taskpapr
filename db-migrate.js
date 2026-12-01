@@ -230,6 +230,16 @@ async function run() {
     `);
     console.log('[migrate] ✓ tasks.today_flag / today_order');
 
+    // Per-user change counter (TASK-10). Additive: old code never reads it,
+    // and a missing row means 0, so no backfill is needed.
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS user_changes (
+        user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        seq     BIGINT NOT NULL DEFAULT 0
+      )
+    `);
+    console.log('[migrate] ✓ user_changes');
+
     await client.query('COMMIT');
     console.log('[migrate] Migration complete ✓');
   } catch (err) {

@@ -10,19 +10,35 @@ const { emitUserChange } = require('../lib/events');
 
 module.exports = function register(app) {
 
-  // ── Last-modified timestamp (used by frontend polling to detect changes) ──
-  // Returns the max updated_at across tasks + columns for the current user.
-  // Cheap single-query check — no full data transfer on every poll.
+  // ── Change markers (used by the frontend's catch-up check) ──
+  // seq: the user's change counter. Every write that emits an SSE change
+  //      event advances it (lib/events.js), including deletes and goal and
+  //      bookmark edits, and two writes in the same second are still two steps.
+  // t:   the max updated_at across tasks + columns. Kept for older clients and
+  //      because the hourly dormancy sweep changes tasks without a request.
+  // Cheap indexed lookups — no full data transfer on every check.
   app.get('/api/last-modified', async (req, res) => {
     const uid = req.user.id;
-    const row = await queryOne(`
-      SELECT MAX(t) AS t FROM (
-        SELECT MAX(updated_at) AS t FROM tasks   WHERE user_id = ?
-        UNION ALL
-        SELECT MAX(updated_at) AS t FROM columns WHERE user_id = ?
-      ) AS sub
-    `, [uid, uid]);
-    res.json({ t: row?.t || null });
+    // Two lookups in parallel (separate, so a missing user_changes table
+    // can't take the timestamp down with it).
+    const [row, seq] = await Promise.all([
+      queryOne(`
+        SELECT MAX(t) AS t FROM (
+          SELECT MAX(updated_at) AS t FROM tasks   WHERE user_id = ?
+          UNION ALL
+          SELECT MAX(updated_at) AS t FROM columns WHERE user_id = ?
+        ) AS sub
+      `, [uid, uid]),
+      queries.changes.get.get(uid).then(
+        r => Number(r?.seq ?? 0),
+        err => {
+          // Table missing (db-migrate.js not yet run on Postgres): report no
+          // counter so clients fall back to the timestamp, and log it.
+          console.error('[last-modified] change counter unavailable:', err.message);
+          return null;
+        }),
+    ]);
+    res.json({ t: row?.t || null, seq });
   });
 
   app.get('/api/tasks', async (req, res) => {
@@ -42,7 +58,7 @@ module.exports = function register(app) {
     const destCol = await queries.columns.byId.get(column_id, uid);
     if (!destCol) return res.status(403).json({ error: 'forbidden' });
     const info = await queries.tasks.insert.run(uid, titleTrim, column_id, column_id, goal_id || null);
-    emitUserChange(uid);
+    await emitUserChange(uid);
     res.json(await queries.tasks.byId.get(info.id, uid));
   });
 
@@ -182,14 +198,14 @@ module.exports = function register(app) {
       }
     });
 
-    emitUserChange(uid);
+    await emitUserChange(uid);
     res.json(await queries.tasks.byId.get(id, uid));
   });
 
   app.delete('/api/tasks/:id', async (req, res) => {
     const uid = req.user.id;
     await queries.tasks.delete.run(parseInt(req.params.id), uid);
-    emitUserChange(uid);
+    await emitUserChange(uid);
     res.json({ ok: true });
   });
 
@@ -201,7 +217,7 @@ module.exports = function register(app) {
     } else {
       await queries.tasks.deleteAllCompleted.run(uid);
     }
-    emitUserChange(uid);
+    await emitUserChange(uid);
     res.json({ ok: true });
   });
 
@@ -241,7 +257,7 @@ module.exports = function register(app) {
         await stmt.run(item.position, item.column_id, item.id, uid);
       }
     });
-    emitUserChange(uid);
+    await emitUserChange(uid);
     res.json({ ok: true });
   });
 
@@ -277,7 +293,7 @@ module.exports = function register(app) {
       await queries.tasks.updateStatus.run('active', id, uid);
     }
 
-    emitUserChange(uid);
+    await emitUserChange(uid);
     res.json({
       task: await queries.tasks.byId.get(id, uid),
       column: hiddenCol,
@@ -289,7 +305,7 @@ module.exports = function register(app) {
     const id  = parseInt(req.params.id);
     const uid = req.user.id;
     await queries.tasks.ack.run(id, uid);
-    emitUserChange(uid);
+    await emitUserChange(uid);
     res.json(await queries.tasks.byId.get(id, uid));
   });
 
@@ -309,7 +325,7 @@ module.exports = function register(app) {
 
     await queryRun(`UPDATE tasks SET snooze_until = ?, status = 'dormant', updated_at = ${sqlNowExpr()} WHERE id = ? AND user_id = ?`, [tomorrowStr, id, uid]);
 
-    emitUserChange(uid);
+    await emitUserChange(uid);
     res.json(await queries.tasks.byId.get(id, uid));
   });
 

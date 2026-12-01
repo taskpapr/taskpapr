@@ -26,7 +26,7 @@ module.exports = function register(app) {
     const quotaErr = await checkQuota('bookmarks', 'user_id', uid, LIMITS.bookmarks, 'Bookmark');
     if (quotaErr) return res.status(429).json({ error: quotaErr });
     const info = await queries.bookmarks.insert.run(uid, nameTrim, x, y, zoom, uid);
-    emitUserChange(uid);
+    await emitUserChange(uid);
     res.json(await queries.bookmarks.byId.get(info.id, uid));
   });
 
@@ -63,14 +63,14 @@ module.exports = function register(app) {
       );
     }
 
-    emitUserChange(uid);
+    await emitUserChange(uid);
     res.json(await queries.bookmarks.byId.get(id, uid));
   });
 
   // DELETE /api/bookmarks/:id
   app.delete('/api/bookmarks/:id', async (req, res) => {
     await queries.bookmarks.delete.run(parseInt(req.params.id), req.user.id);
-    emitUserChange(req.user.id);
+    await emitUserChange(req.user.id);
     res.json({ ok: true });
   });
 

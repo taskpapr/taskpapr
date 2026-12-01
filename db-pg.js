@@ -239,6 +239,17 @@ const queries = {
     deleteForUser: wrap('DELETE FROM telegram_link_codes WHERE user_id = ?'),
     pruneExpired:  wrap('DELETE FROM telegram_link_codes WHERE expires_at <= ?'),
   },
+
+  // Single-statement upsert: the row lock serialises concurrent bumps, so none
+  // is lost. Runs on dbConn(), so inside transaction(fn) it commits or rolls
+  // back with the surrounding write.
+  changes: {
+    bump: wrap(`
+      INSERT INTO user_changes (user_id, seq) VALUES (?, 1)
+      ON CONFLICT (user_id) DO UPDATE SET seq = user_changes.seq + 1
+    `),
+    get:  wrap('SELECT seq FROM user_changes WHERE user_id = ?'),
+  },
 };
 
 // ── Seed default tiles ────────────────────────────────────────

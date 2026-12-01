@@ -354,6 +354,50 @@ if droid wait-for "$today3" 10; then
   ok "returning to the app refreshes the board once, not once per resume signal"
 else shot resume-stale; fail "after returning to the app, '$today3' (flagged while it was in the background) was not shown within 10s"; fi
 
+# A delete made while the app is in the background shows on return too. It
+# moves no updated_at, so only the per-user change counter (TASK-10) reveals it.
+today4="Today four"
+id4=$(mk_today "$today4" 4) || fail "could not flag '$today4' for Today via the API"
+# Poll the rendered list, not a UI dump (dumps can come back empty right
+# after a resume, which once made this setup step flake).
+today_titles='JSON.stringify([...document.querySelectorAll("#phone-today-list .today-task-title")].map(e => e.textContent))'
+shown=""
+for _ in $(seq 1 30); do
+  [[ "$(page "$today_titles" || true)" == *"\"$today4\""* ]] && { shown=1; break; }
+  sleep 1
+done
+[[ -n "$shown" ]] || { shot today4-not-live; fail "'$today4' flagged via the API did not appear on the Today screen within 30s"; }
+# Then touch another task a second later, so '$today4' isn't the newest
+# updated_at: otherwise deleting it moves the old timestamp marker backwards
+# and the check would pass even without the counter.
+sleep 1.5
+curl -fs -X PATCH -H 'Content-Type: application/json' -d '{"notes":"touched after today four"}' \
+  "$API/api/tasks/$id1" >/dev/null || fail "could not touch '$today1' via the API"
+sleep 3   # let the refreshes for those changes settle before counting again
+[[ "$(page 'window.__catchUpMarker = 2; window.__refreshes = 0; document.visibilityState')" == visible ]] \
+  || fail "could not mark the page before backgrounding it for the delete check"
+droid key 3; sleep 3
+[[ "$(page 'document.visibilityState')" == hidden ]] || fail "Chrome did not go to the background for the delete check"
+curl -fs -X DELETE "$API/api/tasks/$id4" >/dev/null || fail "could not delete '$today4' via the API"
+sleep 5   # let the change's live-update event arrive while hidden
+droid resume com.android.chrome
+# Read the rendered list rather than a UI dump: the first dump after a resume
+# can be empty ("Web View"), which would look like the task had gone.
+gone=""; listed=""
+for _ in $(seq 1 10); do
+  listed=$(page "$today_titles") || true
+  if [[ "$listed" == *"\"$today3\""* && "$listed" != *"\"$today4\""* ]]; then gone=1; break; fi
+  sleep 1
+done
+if [[ -n "$gone" ]]; then
+  [[ "$(page 'String(window.__catchUpMarker)')" == 2 ]] || fail "the page reloaded on resume, so the catch-up wasn't what dropped the deleted task"
+  ok "a task deleted while the app was in the background is gone within seconds of returning"
+  sleep 15   # long enough for the live-update stream to reconnect and run its own catch-up
+  refreshes=$(page 'String(window.__refreshes)')
+  [[ "$refreshes" == 1 ]] || fail "returning to the app refreshed the board $refreshes times for one delete (expected 1)"
+  ok "returning after a delete refreshes the board once"
+else shot resume-delete-stale; fail "after returning to the app, '$today4' (deleted while it was in the background) was still shown after 10s (listed: $listed)"; fi
+
 # 3. The app shortcut's URL opens capture directly: one action from the home screen.
 droid open "$BASE/?capture=1"
 droid wait-for "$CAPTURE_HINT" 30 || { shot shortcut-no-capture; fail "/?capture=1 did not open capture"; }
