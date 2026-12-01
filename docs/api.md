@@ -147,6 +147,35 @@ Delete a goal. Tasks linked to it have their `goal_id` set to null.
 
 ---
 
+### Change detection
+
+#### `GET /api/events`
+Server-Sent Events stream. The server sends `data: change` after every write
+to the current user's data. It carries no payload; re-fetch what you show.
+
+#### `GET /api/last-modified`
+A cheap check for "has anything changed since I last loaded?", for clients
+that were not connected to `/api/events` (a backgrounded phone, a widget, a
+script polling occasionally).
+
+```json
+{ "seq": 42, "t": "2026-12-01 09:14:03" }
+```
+
+- `seq` — the user's change counter. Every write that sends a `change` event
+  advances it by one: task, tile, goal and bookmark creates, edits and
+  deletes, imports and webhook actions. Two writes in the same second are two
+  steps. It never goes down. `0` means nothing has been written yet. `null`
+  only if the server's database migration hasn't been run.
+- `t` — the newest `updated_at` across the user's tasks and tiles (or `null`).
+  Kept for older clients. It also moves when the hourly dormancy sweep wakes a
+  task, which happens without a request and so doesn't advance `seq`.
+
+Remember both values when you load data; if either differs on the next check,
+re-fetch.
+
+---
+
 ### Admin
 
 All admin endpoints require `is_admin: true` on the authenticated user.

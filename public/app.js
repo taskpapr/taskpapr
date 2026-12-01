@@ -303,9 +303,9 @@ const del   = p      => api('DELETE', p);
 
 // ── Bootstrap ────────────────────────────────────────────────
 async function init() {
-  // Read the change stamp before the data, so anything changed while the
+  // Read the change marker before the data, so anything changed while the
   // board loads is still newer than it and gets picked up by the next check.
-  const { t: loadedStamp } = await get('/api/last-modified');
+  const loadedStamp = changeMarker(await get('/api/last-modified'));
   const [columns, tasks, goals, user, bookmarks] = await Promise.all([
     get('/api/columns'),
     get('/api/tasks'),
@@ -3337,13 +3337,22 @@ function startSyncStampTicker() {
 //     whatever was missed (scheduleCatchUp)
 //   - every 5 minutes as a safety net (missed events, buffering proxies)
 // There is no faster timer: SSE plus these catch-ups keep it current.
-let lastKnownModified = null;   // set by init() from the stamp read before loading
+let lastKnownModified = null;   // set by init() from the marker read before loading
+
+// The server's change marker, as one comparable string. seq is the user's
+// change counter, advanced by every write (deletes, goals and bookmarks
+// included, and still one step per write within the same second); t is the
+// newest task/column stamp, which also moves when the hourly dormancy sweep
+// wakes a task. Either moving means "something changed".
+function changeMarker({ seq, t }) {
+  return `${seq ?? ''}|${t ?? ''}`;
+}
 
 // Only one sync runs at a time, so a resume that fires both visibilitychange
 // and the stream reopening can't start two refreshes. A change check asked
 // for while a sync is running is remembered and run once afterwards: the
-// running sync may have read the stamp before that change landed. Checks
-// only re-fetch when the stamp moved, so this never refreshes twice for the
+// running sync may have read the marker before that change landed. Checks
+// only re-fetch when the marker moved, so this never refreshes twice for the
 // same change.
 let _syncInFlight = null;
 let _checkAgain   = false;
@@ -3362,18 +3371,18 @@ function syncOnce(fn) {
   return _syncInFlight;
 }
 
-// Re-fetch everything and record the change stamp it reflects.
+// Re-fetch everything and record the change marker it reflects.
 async function fullRefresh() {
-  const { t } = await get('/api/last-modified');
+  const marker = changeMarker(await get('/api/last-modified'));
   await refreshAllData();
-  lastKnownModified = t;
+  lastKnownModified = marker;
 }
 
 // A full refresh that must happen (reconnecting, a long absence). If a
 // change check is already running this joins it, and only when that check
 // found nothing new does the full refresh still run: it also re-renders
-// time-based state and catches deletions, which the change stamp doesn't
-// reflect. Either way the board is refreshed exactly once.
+// time-based state (rot, due labels) that no write changed. Either way the
+// board is refreshed exactly once.
 async function refreshEverything() {
   const before = lastSyncedAt;
   await syncOnce(fullRefresh);
@@ -3397,15 +3406,14 @@ function pollForChanges() {
 async function checkForChanges() {
   if (document.visibilityState !== 'visible' || !boardLoaded) return;
   try {
-    const { t } = await get('/api/last-modified');
-    if (t === null) return; // no data yet
-    if (t === lastKnownModified) return; // nothing changed (null at load = the board was empty)
+    const marker = changeMarker(await get('/api/last-modified'));
+    if (marker === lastKnownModified) return; // nothing changed
     // Something changed on the server — do a full silent refresh
     // (flashes the sync stamp to signal that remote changes arrived).
-    // Record t only once the refresh succeeded, so a failed refresh is
-    // retried on the next poll instead of being forgotten.
+    // Record the marker only once the refresh succeeded, so a failed refresh
+    // is retried on the next poll instead of being forgotten.
     await refreshAllData();
-    lastKnownModified = t;
+    lastKnownModified = marker;
   } catch (_) {
     // Server unreachable — ignore silently, try again next tick
   }
@@ -4240,7 +4248,7 @@ async function onReconnected() {
   if (!boardLoaded) { if (!booting) boot(); return; }
   // Edits made elsewhere while we were offline: fetch everything, rather than
   // relying on the last-modified comparison in pollForChanges(). Record the
-  // server's timestamp first so the next poll doesn't refresh a second time.
+  // server's change marker first so the next poll doesn't refresh a second time.
   try {
     await refreshEverything();   // joins a running check without refreshing twice
   } catch (_) { /* the failed request has already updated the offline note */ }

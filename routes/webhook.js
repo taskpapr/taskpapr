@@ -63,7 +63,7 @@ module.exports = function register(app) {
 
       const info = await queries.tasks.insert.run(uid, titleTrim, col.id, col.id, goalId);
       const task = await queries.tasks.byId.get(info.id, uid);
-      emitUserChange(uid);
+      await emitUserChange(uid);
       return res.json({ ok: true, task });
     }
 
@@ -86,17 +86,17 @@ module.exports = function register(app) {
         // state, not an assumed one.
         await completeTask(task, uid);
         const updated = await queries.tasks.byId.get(task.id, uid);
-        emitUserChange(uid);
+        await emitUserChange(uid);
         return res.json({ ok: true, task: updated });
       }
       if (action === 'mark_wip') {
         await queries.tasks.updateStatus.run('wip', task.id, uid);
-        emitUserChange(uid);
+        await emitUserChange(uid);
         return res.json({ ok: true, task: { ...task, status: 'wip' } });
       }
       if (action === 'delete_task') {
         await queries.tasks.delete.run(task.id, uid);
-        emitUserChange(uid);
+        await emitUserChange(uid);
         return res.json({ ok: true, deleted: task });
       }
     }

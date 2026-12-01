@@ -128,6 +128,13 @@ _db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_telegram_link_codes_expires ON telegram_link_codes(expires_at);
   CREATE INDEX IF NOT EXISTS idx_telegram_link_codes_user ON telegram_link_codes(user_id);
+  -- Per-user change counter: advanced by every write that emits an SSE change
+  -- event (lib/events.js). Clients compare it on resume to catch up on
+  -- anything they missed. No row yet = 0.
+  CREATE TABLE IF NOT EXISTS user_changes (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    seq     INTEGER NOT NULL DEFAULT 0
+  );
 `);
 
 // ── Migrations ────────────────────────────────────────────────
@@ -342,6 +349,15 @@ const queries = {
     insert:        wrap(_db.prepare('INSERT OR REPLACE INTO telegram_link_codes (code, user_id, expires_at) VALUES (?, ?, ?)')),
     deleteForUser: wrap(_db.prepare('DELETE FROM telegram_link_codes WHERE user_id = ?')),
     pruneExpired:  wrap(_db.prepare('DELETE FROM telegram_link_codes WHERE expires_at <= ?')),
+  },
+
+  // Single-statement upsert, so concurrent bumps can never lose an increment.
+  changes: {
+    bump: wrap(_db.prepare(`
+      INSERT INTO user_changes (user_id, seq) VALUES (?, 1)
+      ON CONFLICT (user_id) DO UPDATE SET seq = user_changes.seq + 1
+    `)),
+    get:  wrap(_db.prepare('SELECT seq FROM user_changes WHERE user_id = ?')),
   },
 };
 

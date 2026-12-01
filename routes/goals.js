@@ -22,7 +22,7 @@ module.exports = function register(app) {
     if (quotaErr) return res.status(429).json({ error: quotaErr });
     const notesVal = (typeof notes === 'string' && notes) ? notes : null;
     const info = await queries.goals.insert.run(uid, titleTrim, notesVal, uid);
-    emitUserChange(uid);
+    await emitUserChange(uid);
     res.json(await queries.goals.byId.get(info.id, uid));
   });
 
@@ -39,14 +39,14 @@ module.exports = function register(app) {
       id,
       uid
     );
-    emitUserChange(uid);
+    await emitUserChange(uid);
     res.json(await queries.goals.byId.get(id, uid));
   });
 
   app.delete('/api/goals/:id', async (req, res) => {
     const uid = req.user.id;
     await queries.goals.delete.run(parseInt(req.params.id), uid);
-    emitUserChange(uid);
+    await emitUserChange(uid);
     res.json({ ok: true });
   });
 

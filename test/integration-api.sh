@@ -272,6 +272,73 @@ RC=$(status -X POST "$BASE/api/tasks/reorder" -H "Content-Type: application/json
 assert_equals "Reorder rejects unknown/foreign column" "403" "$RC"
 
 echo ""
+echo "── Change counter (/api/last-modified seq) ─"
+
+seq_now() { body "$BASE/api/last-modified" | jq -r '.seq'; }
+# assert_advances LABEL BEFORE: the counter must have moved past BEFORE
+assert_advances() {
+  local label="$1" before="$2" after
+  after=$(seq_now)
+  if [[ "$after" =~ ^[0-9]+$ && "$before" =~ ^[0-9]+$ && "$after" -gt "$before" ]]; then
+    ok "$label advances seq ($before → $after)"
+  else
+    fail "$label — seq did not advance (before $before, after $after)"
+  fi
+}
+
+S0=$(seq_now)
+if [[ "$S0" =~ ^[0-9]+$ ]]; then ok "GET /api/last-modified reports a numeric seq ($S0)"; else fail "GET /api/last-modified seq is not a number: $S0"; fi
+LM_T=$(body "$BASE/api/last-modified" | jq -r 'has("t")')
+assert_equals "GET /api/last-modified still reports t" "true" "$LM_T"
+
+CC_TASK_ID=$(body -X POST "$BASE/api/tasks" -H "Content-Type: application/json" \
+  -d "{\"title\":\"Change counter task\",\"column_id\":$COL_ID}" | jq -r '.id')
+S=$(seq_now)
+curl -s -X DELETE "$BASE/api/tasks/$CC_TASK_ID" >/dev/null
+assert_advances "Deleting a task" "$S"
+
+CC_GOAL_ID=$(body -X POST "$BASE/api/goals" -H "Content-Type: application/json" \
+  -d '{"title":"Change counter goal"}' | jq -r '.id')
+S=$(seq_now)
+curl -s -X PATCH "$BASE/api/goals/$CC_GOAL_ID" -H "Content-Type: application/json" \
+  -d '{"title":"Change counter goal (renamed)"}' >/dev/null
+assert_advances "Editing a goal" "$S"
+S=$(seq_now)
+curl -s -X DELETE "$BASE/api/goals/$CC_GOAL_ID" >/dev/null
+assert_advances "Deleting a goal" "$S"
+
+CC_BM_ID=$(body -X POST "$BASE/api/bookmarks" -H "Content-Type: application/json" \
+  -d '{"name":"Change counter bookmark","x":1,"y":2,"zoom":1}' | jq -r '.id')
+S=$(seq_now)
+curl -s -X PATCH "$BASE/api/bookmarks/$CC_BM_ID" -H "Content-Type: application/json" \
+  -d '{"name":"Change counter bookmark (renamed)"}' >/dev/null
+assert_advances "Renaming a bookmark" "$S"
+S=$(seq_now)
+curl -s -X DELETE "$BASE/api/bookmarks/$CC_BM_ID" >/dev/null
+assert_advances "Deleting a bookmark" "$S"
+
+# Two writes in the same second: the timestamp can't tell them apart, the
+# counter must. Retry a few times until a pair lands within one second
+# (proven by t, to the second, not moving between them), then require seq to step twice.
+CC_TASK_ID=$(body -X POST "$BASE/api/tasks" -H "Content-Type: application/json" \
+  -d "{\"title\":\"Same-second task\",\"column_id\":$COL_ID}" | jq -r '.id')
+SAME_SEC=""
+for _ in 1 2 3 4 5; do
+  curl -s -X PATCH "$BASE/api/tasks/$CC_TASK_ID" -H "Content-Type: application/json" -d '{"title":"Same-second A"}' >/dev/null
+  LM1=$(body "$BASE/api/last-modified")
+  curl -s -X PATCH "$BASE/api/tasks/$CC_TASK_ID" -H "Content-Type: application/json" -d '{"title":"Same-second B"}' >/dev/null
+  LM2=$(body "$BASE/api/last-modified")
+  if [[ "$(echo "$LM1" | jq -r '.t[0:19]')" == "$(echo "$LM2" | jq -r '.t[0:19]')" ]]; then
+    SAME_SEC=1
+    assert_equals "Second write in the same second advances seq by one" \
+      "$(echo "$LM1" | jq -r 'if .seq == null then "a number" else .seq + 1 end')" "$(echo "$LM2" | jq -r '.seq')"
+    break
+  fi
+done
+[[ -n "$SAME_SEC" ]] || fail "Could not land two writes within one second in 5 tries"
+curl -s -X DELETE "$BASE/api/tasks/$CC_TASK_ID" >/dev/null
+
+echo ""
 echo "── Export / import round-trip (v2 fields) ─"
 
 info "Creating round-trip tile + task with extended fields"
