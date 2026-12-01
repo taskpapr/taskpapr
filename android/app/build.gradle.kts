@@ -80,10 +80,10 @@ android {
             dimension = "server"
             applicationIdSuffix = ".staging"
             resValue("string", "app_name", "taskpapr staging")
-            resValue("string", "launch_url", "https://taskpapr-staging.onrender.com/")
-            resValue("string", "server_origin", "https://taskpapr-staging.onrender.com")
-            resValue("string", "asset_statements", assetStatements("https://taskpapr-staging.onrender.com"))
-            resValue("string", "share_target", shareTarget("https://taskpapr-staging.onrender.com"))
+            resValue("string", "launch_url", "https://staging.taskpapr.com/")
+            resValue("string", "server_origin", "https://staging.taskpapr.com")
+            resValue("string", "asset_statements", assetStatements("https://staging.taskpapr.com"))
+            resValue("string", "share_target", shareTarget("https://staging.taskpapr.com"))
         }
     }
 

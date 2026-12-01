@@ -648,7 +648,7 @@ ok "the shared text can be edited, and saves to the remembered tile (confirmed v
 echo; echo "Share: from another app into the Android app"
 info "building the Android app against the throwaway server"
 # perl -pi: in-place edit that behaves the same with BSD (macOS) and GNU tools
-n=$(r "cd ~/$REMOTE_DIR/android && perl -pi -e 's#https://taskpapr-staging\.onrender\.com#http://localhost:$PORT#g' app/build.gradle.kts && grep -c 'localhost:$PORT' app/build.gradle.kts") || n=0
+n=$(r "cd ~/$REMOTE_DIR/android && perl -pi -e 's#https://staging\.taskpapr\.com#http://localhost:$PORT#g' app/build.gradle.kts && grep -c 'localhost:$PORT' app/build.gradle.kts") || n=0
 (( n >= 3 )) || setup_fail "could not point the staging flavour at the throwaway server (android/app/build.gradle.kts changed?)"
 r "cd ~/$REMOTE_DIR/android && ./gradlew --no-daemon -q assembleStagingRelease </dev/null > ../android/build.log 2>&1" \
   || { r "tail -30 ~/$REMOTE_DIR/android/build.log" >&2; setup_fail "the Android app did not build (see android/README.md for host setup)"; }

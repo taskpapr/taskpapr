@@ -15,7 +15,7 @@ There's no Play Store listing; you build the APK and sideload it.
 | Flavour | Opens | Application ID | App name |
 |---|---|---|---|
 | `prod` | `https://app.taskpapr.com/` | `com.taskpapr.app` | taskpapr |
-| `staging` | `https://taskpapr-staging.onrender.com/` | `com.taskpapr.app.staging` | taskpapr staging |
+| `staging` | `https://staging.taskpapr.com/` | `com.taskpapr.app.staging` | taskpapr staging |
 
 The two have different application IDs, so both can be installed at once. To
 point a build at your own server, change the URLs and host in
