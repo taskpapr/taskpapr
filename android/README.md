@@ -276,9 +276,10 @@ What it does, and when it refuses:
    `android-v*` release (Markdown files don't count), since web changes reach
    the app without an update. `--allow-unchanged` overrides this, and is
    needed for the very first release.
-3. **Refuses if the tag or a release for it already exists.** Tags are never
-   moved or reused; to release again, bump `package.json`'s version (the
-   normal per-PR bump does this).
+3. **Refuses if the tag or a release for it already exists**, or if the
+   version is older than the latest release (phones won't install a
+   downgrade). Tags are never moved or reused; to release again, bump
+   `package.json`'s version (the normal per-PR bump does this).
 4. Copies exactly that commit's `android/` and `package.json` (via
    `git archive`) into a clean directory on the host, checks there's at least
    8 GB free, and runs `./gradlew assemble<Flavour>Release`.
