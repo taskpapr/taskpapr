@@ -8,7 +8,11 @@ website, and the native part is a launcher (built with Google's
 plus a home-screen widget that shows your Today list (see
 [The Today widget](#the-today-widget)).
 
-There's no Play Store listing; you build the APK and sideload it.
+There's no Play Store listing. Signed APKs are published as
+[GitHub Releases](https://github.com/taskpapr/taskpapr/releases), and
+[Obtainium](https://github.com/ImranR98/Obtainium) keeps an installed copy
+up to date (see [Updates with Obtainium](#updates-with-obtainium)). You can
+also build the APK yourself and sideload it.
 
 ## Flavours
 
@@ -189,7 +193,9 @@ revoked key.
    adb install -r app/build/outputs/apk/staging/release/app-staging-release.apk
    ```
 
-**Without adb:** copy the APK to the phone (for example via Google Drive),
+**Without adb:** download the APK from the
+[releases](https://github.com/taskpapr/taskpapr/releases) on the phone (or
+let Obtainium install it, see below), or copy a build to the phone (for example via Google Drive),
 open it from **Files**, and allow **Install unknown apps** for that app when
 asked.
 
@@ -197,6 +203,112 @@ asked.
 ("Install app") are the same taskpapr, so having both just gives you two
 icons. If you install this app, uninstall the Chrome-installed one (long-press
 its icon → **Uninstall**). Your board is on the server, so nothing is lost.
+
+## Updates with Obtainium
+
+Most changes reach the app without an update: the UI is the website. Only
+native changes (the widget, the share target, the manifest, the icon) need a
+new APK, and those are published as GitHub Releases tagged
+`android-v<version>`. [Obtainium](https://github.com/ImranR98/Obtainium), a
+free, open-source app installer, watches the releases and offers each new
+APK as an update.
+
+Release assets are named `taskpapr-<flavour>-<version>.apk`, for example
+`taskpapr-staging-0.46.9.apk`. Releases that contain only the staging APK
+are marked **prerelease**, so GitHub's "Latest" release is always one with a
+prod APK (once prod releases exist; see below).
+
+### Set up Obtainium (staging app)
+
+1. Install Obtainium from its
+   [GitHub releases](https://github.com/ImranR98/Obtainium/releases) or
+   F-Droid.
+2. In Obtainium, tap **Add App** and set:
+   - **App source URL:** `https://github.com/taskpapr/taskpapr`
+   - **Include prereleases:** on (staging releases are prereleases)
+   - **Filter links by regex** (the APK filter; older versions call it
+     "Filter APKs by regular expression"): `^taskpapr-staging-.*\.apk$`
+   - Leave everything else at its default (version detection on).
+3. Tap **Add**. Obtainium reads the version from the tag (`android-v0.46.9`
+   → `0.46.9`) and compares it with the installed app's version.
+
+Later, when prod releases exist, the prod app uses the same repo URL with
+**Include prereleases** off and the regex `^taskpapr-prod-.*\.apk$`.
+
+**The signing key must match.** Android only updates an app with an APK
+signed by the same key as the installed copy. Every release is signed with
+the taskpapr release key, whose certificate SHA-256 is:
+
+```
+58:06:49:F8:F7:81:FD:1D:C9:EA:1C:79:B1:3F:07:69:E1:99:31:0E:43:2C:70:E3:C9:D7:51:A5:7E:E3:AD:3F
+```
+
+So a sideloaded build signed with that key (any release APK from this repo)
+updates in place, and Obtainium tracks the copy that's already installed. A build you
+signed with your own key can't be updated from these releases: uninstall it
+first (your board is on the server, but the widget needs its API key pasted
+again). To check an APK yourself:
+`apksigner verify --print-certs taskpapr-staging-0.46.9.apk`.
+
+### Publishing a release (maintainers)
+
+`scripts/android-release.sh` does the whole thing from a checkout. It builds
+on a **build host** that holds the release key (the key never leaves that
+machine; only the signed APK is copied back), so it needs ssh access to that
+host, JDK 21 and the Android SDK there, and `TASKPAPR_KEYSTORE_PROPERTIES`
+set in the host's login environment (see [Signing](#signing)). Locally it
+needs `git`, `gh` (signed in, with write access), `ssh` and `rsync`.
+
+```bash
+# Build, verify and show the release plan; publish nothing:
+ANDROID_RELEASE_HOST=user@build-host scripts/android-release.sh --dry-run
+# Publish:
+ANDROID_RELEASE_HOST=user@build-host scripts/android-release.sh
+```
+
+What it does, and when it refuses:
+
+1. Takes the version from `package.json` at the commit it builds (default:
+   the tip of `origin/staging`; `--ref` picks another, which must be on that
+   branch to publish). The tag is `android-v<version>`. (Production deploys
+   tag `v<version>` separately, from CI.)
+2. **Refuses if nothing under `android/` changed** since the previous
+   `android-v*` release (Markdown files don't count), since web changes reach
+   the app without an update. `--allow-unchanged` overrides this, and is
+   needed for the very first release.
+3. **Refuses if the tag or a release for it already exists**, or if the
+   version is older than the latest release (phones won't install a
+   downgrade). Tags are never moved or reused; to release again, bump
+   `package.json`'s version (the normal per-PR bump does this).
+4. Copies exactly that commit's `android/` and `package.json` (via
+   `git archive`) into a clean directory on the host, checks there's at least
+   8 GB free, and runs `./gradlew assemble<Flavour>Release`.
+5. **Refuses unless the APK verifies** with `apksigner`, has exactly one
+   signer whose certificate SHA-256 is the expected one (the key above, or
+   `ANDROID_RELEASE_CERT_SHA256`), and `aapt2` shows the right package,
+   versionName and versionCode, and that it isn't debuggable.
+6. Creates a draft release with the APK(s) and short notes (the APK's SHA-256,
+   the certificate, and the commits under `android/` since the last release),
+   then publishes it, which creates the tag at that commit. Finally it
+   downloads the published APKs and verifies them again on the host
+   (`--check android-v<version>` runs just this step).
+
+### The prod APK is gated
+
+The prod flavour opens `app.taskpapr.com`, and production gets the phone
+features (and needs `ANDROID_APP_LINKS` for `com.taskpapr.app`, see
+[Digital Asset Links](#remove-the-url-bar-digital-asset-links)) only once
+staging is promoted. Until then, releases contain only the staging APK.
+
+To turn prod releases on, once production is promoted and serves
+`assetlinks.json` for `com.taskpapr.app`: publish the next version with
+`--prod`. That builds from `origin/main`, adds
+`taskpapr-prod-<version>.apk` next to the staging APK, and marks the release
+as a full release (not prerelease), so it becomes GitHub's "Latest". Because
+the staging→main promotion keeps the version number, a version that already
+has a staging-only release can't get a prod APK later (its tag is taken); the
+first prod release is the next version with a native change, or the next
+version released with `--allow-unchanged`.
 
 ## Sharing into taskpapr
 
