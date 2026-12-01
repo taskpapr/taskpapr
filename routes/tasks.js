@@ -19,21 +19,25 @@ module.exports = function register(app) {
   // Cheap indexed lookups — no full data transfer on every check.
   app.get('/api/last-modified', async (req, res) => {
     const uid = req.user.id;
-    const row = await queryOne(`
-      SELECT MAX(t) AS t FROM (
-        SELECT MAX(updated_at) AS t FROM tasks   WHERE user_id = ?
-        UNION ALL
-        SELECT MAX(updated_at) AS t FROM columns WHERE user_id = ?
-      ) AS sub
-    `, [uid, uid]);
-    let seq = null;
-    try {
-      seq = Number((await queries.changes.get.get(uid))?.seq ?? 0);
-    } catch (err) {
-      // Table missing (db-migrate.js not yet run on Postgres): report no
-      // counter so clients fall back to the timestamp, and say so in the log.
-      console.error('[last-modified] change counter unavailable:', err.message);
-    }
+    // Two lookups in parallel (separate, so a missing user_changes table
+    // can't take the timestamp down with it).
+    const [row, seq] = await Promise.all([
+      queryOne(`
+        SELECT MAX(t) AS t FROM (
+          SELECT MAX(updated_at) AS t FROM tasks   WHERE user_id = ?
+          UNION ALL
+          SELECT MAX(updated_at) AS t FROM columns WHERE user_id = ?
+        ) AS sub
+      `, [uid, uid]),
+      queries.changes.get.get(uid).then(
+        r => Number(r?.seq ?? 0),
+        err => {
+          // Table missing (db-migrate.js not yet run on Postgres): report no
+          // counter so clients fall back to the timestamp, and log it.
+          console.error('[last-modified] change counter unavailable:', err.message);
+          return null;
+        }),
+    ]);
     res.json({ t: row?.t || null, seq });
   });
 

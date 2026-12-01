@@ -323,7 +323,7 @@ assert_advances "Deleting a bookmark" "$S"
 CC_TASK_ID=$(body -X POST "$BASE/api/tasks" -H "Content-Type: application/json" \
   -d "{\"title\":\"Same-second task\",\"column_id\":$COL_ID}" | jq -r '.id')
 SAME_SEC=""
-for _ in 1 2 3 4 5; do
+for _ in $(seq 1 20); do
   curl -s -X PATCH "$BASE/api/tasks/$CC_TASK_ID" -H "Content-Type: application/json" -d '{"title":"Same-second A"}' >/dev/null
   LM1=$(body "$BASE/api/last-modified")
   curl -s -X PATCH "$BASE/api/tasks/$CC_TASK_ID" -H "Content-Type: application/json" -d '{"title":"Same-second B"}' >/dev/null
@@ -335,7 +335,7 @@ for _ in 1 2 3 4 5; do
     break
   fi
 done
-[[ -n "$SAME_SEC" ]] || fail "Could not land two writes within one second in 5 tries"
+[[ -n "$SAME_SEC" ]] || fail "Could not land two writes within one second in 20 tries"
 curl -s -X DELETE "$BASE/api/tasks/$CC_TASK_ID" >/dev/null
 
 echo ""

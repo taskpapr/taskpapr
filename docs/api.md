@@ -164,9 +164,11 @@ script polling occasionally).
 
 - `seq` — the user's change counter. Every write that sends a `change` event
   advances it by one: task, tile, goal and bookmark creates, edits and
-  deletes, imports and webhook actions. Two writes in the same second are two
-  steps. It never goes down. `0` means nothing has been written yet. `null`
-  only if the server's database migration hasn't been run.
+  deletes, imports, webhook actions and Telegram captures. Two writes in the
+  same second are two steps. It never goes down. Only compare it with the
+  value you saw last; the number itself means nothing (accounts that existed
+  before the counter was added start from 0). `null` only if the server's
+  database migration hasn't been run.
 - `t` — the newest `updated_at` across the user's tasks and tiles (or `null`).
   Kept for older clients. It also moves when the hourly dormancy sweep wakes a
   task, which happens without a request and so doesn't advance `seq`.
