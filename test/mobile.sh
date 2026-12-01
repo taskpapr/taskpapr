@@ -358,7 +358,15 @@ else shot resume-stale; fail "after returning to the app, '$today3' (flagged whi
 # moves no updated_at, so only the per-user change counter (TASK-10) reveals it.
 today4="Today four"
 id4=$(mk_today "$today4" 4) || fail "could not flag '$today4' for Today via the API"
-droid wait-for "$today4" 20 || { shot today4-not-live; fail "'$today4' flagged via the API did not appear on the Today screen"; }
+# Poll the rendered list, not a UI dump (dumps can come back empty right
+# after a resume, which once made this setup step flake).
+today_titles='JSON.stringify([...document.querySelectorAll("#phone-today-list .today-task-title")].map(e => e.textContent))'
+shown=""
+for _ in $(seq 1 30); do
+  [[ "$(page "$today_titles" || true)" == *"\"$today4\""* ]] && { shown=1; break; }
+  sleep 1
+done
+[[ -n "$shown" ]] || { shot today4-not-live; fail "'$today4' flagged via the API did not appear on the Today screen within 30s"; }
 # Then touch another task a second later, so '$today4' isn't the newest
 # updated_at: otherwise deleting it moves the old timestamp marker backwards
 # and the check would pass even without the counter.
@@ -375,7 +383,6 @@ sleep 5   # let the change's live-update event arrive while hidden
 droid resume com.android.chrome
 # Read the rendered list rather than a UI dump: the first dump after a resume
 # can be empty ("Web View"), which would look like the task had gone.
-today_titles='JSON.stringify([...document.querySelectorAll("#phone-today-list .today-task-title")].map(e => e.textContent))'
 gone=""; listed=""
 for _ in $(seq 1 10); do
   listed=$(page "$today_titles") || true
