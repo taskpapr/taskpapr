@@ -46,6 +46,13 @@ fun assetStatements(origin: String): String =
     """[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], """ +
         """\"target\": {\"namespace\": \"web\", \"site\": \"$origin\"}}]"""
 
+// The web app's share target (public/manifest.webmanifest), declared to Chrome
+// so that sharing into this app opens taskpapr's quick capture with the shared
+// text filled in. Chrome builds the GET URL from the action and params.
+fun shareTarget(origin: String): String =
+    """{\"action\": \"$origin/\", \"method\": \"GET\", """ +
+        """\"params\": {\"title\": \"share_title\", \"text\": \"share_text\", \"url\": \"share_url\"}}"""
+
 android {
     namespace = "com.taskpapr.app"
     compileSdk = 37
@@ -65,6 +72,7 @@ android {
             resValue("string", "app_name", "taskpapr")
             resValue("string", "launch_url", "https://app.taskpapr.com/")
             resValue("string", "asset_statements", assetStatements("https://app.taskpapr.com"))
+            resValue("string", "share_target", shareTarget("https://app.taskpapr.com"))
         }
         create("staging") {
             dimension = "server"
@@ -72,6 +80,7 @@ android {
             resValue("string", "app_name", "taskpapr staging")
             resValue("string", "launch_url", "https://taskpapr-staging.onrender.com/")
             resValue("string", "asset_statements", assetStatements("https://taskpapr-staging.onrender.com"))
+            resValue("string", "share_target", shareTarget("https://taskpapr-staging.onrender.com"))
         }
     }
 

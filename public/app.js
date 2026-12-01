@@ -4042,7 +4042,7 @@ function rememberedCaptureTileId() {
   catch (_) { return null; }   // storage blocked: fall back to the first tile
 }
 
-function openCapture(prefill = '') {
+function openCapture(prefill = '', note = '') {
   const modal  = document.getElementById('capture-modal');
   const input  = document.getElementById('capture-input');
   const select = document.getElementById('capture-tile');
@@ -4061,6 +4061,7 @@ function openCapture(prefill = '') {
   setCaptureError(tiles.length ? '' : 'Add a tile on the board first: tasks live in tiles.');
   document.getElementById('capture-save').disabled = tiles.length === 0;
   input.value = prefill;
+  setCaptureNote(note);
   modal.classList.remove('hidden');
   input.focus();
 }
@@ -4068,6 +4069,14 @@ function openCapture(prefill = '') {
 function closeCapture() {
   document.getElementById('capture-modal').classList.add('hidden');
   setCaptureError('');
+  setCaptureNote('');
+}
+
+// A quiet line under the field, e.g. when shared text had to be shortened.
+function setCaptureNote(msg) {
+  const el = document.getElementById('capture-note');
+  el.textContent = msg;
+  el.classList.toggle('hidden', !msg);
 }
 
 function setCaptureError(msg) {
@@ -4126,19 +4135,61 @@ async function submitCapture() {
   document.getElementById('capture-input').addEventListener('keydown', e => {
     if (e.key === 'Escape') closeCapture();
   });
+  // A note about the shared text stops being true once it's edited.
+  document.getElementById('capture-input').addEventListener('input', () => setCaptureNote(''));
   document.getElementById('phone-today-add').addEventListener('click', () => openCapture());
 })();
 
-// /?capture=1 (the app icon's "Add task" shortcut) opens capture once the
-// board has loaded. The parameter is removed afterwards so a reload doesn't
-// reopen it; if the board can't load yet, it stays for the reconnect boot.
+// Shared content (the manifest's share_target, and the Android app's share
+// menu entry) arrives as ?share_title=&share_text=&share_url=. Apps fill these
+// inconsistently: Chrome sends the page title plus the link in text or url,
+// other apps put everything in text. Make one line of it, without repeats.
+const SHARE_PARAMS = ['share_title', 'share_text', 'share_url'];   // also in lib/returnTo.js
+// share_cut=1: the server had to shorten shared text to carry it through
+// sign-in (lib/returnTo.js), so the note below says so.
+const SHARE_CUT_PARAM = 'share_cut';
+
+function composeSharedTitle(title, text, url) {
+  const clean = s => (s || '').replace(/\s+/g, ' ').trim();
+  title = clean(title); text = clean(text); url = clean(url);
+  if (url && text.includes(url)) url = '';
+  if (title && (text === title || text.startsWith(title + ' '))) title = '';
+  if (title && url === title) title = '';
+  return [title, text, url].filter(Boolean).join(' ');
+}
+
+// Fits shared text into the capture field's limit (the server's title limit).
+// Returns the text and, when it had to be cut, a note saying so: the user sees
+// exactly what will be saved, never a silent truncation (tenet 15).
+// The limit counts UTF-16 code units, as the input's maxlength and the
+// server's length check do, so an emoji counts as two.
+function fitSharedTitle(composed, limit) {
+  if (composed.length <= limit) return { text: composed, note: '' };
+  let text = composed.slice(0, limit);
+  if (/[\uD800-\uDBFF]$/.test(text)) text = text.slice(0, -1);   // don't split an emoji
+  return { text, note: `Shared text was shortened to fit a task title (${limit} characters).` };
+}
+
+// /?capture=1 (the app icon's "Add task" shortcut) and shared content
+// (?share_*=) open capture once the board has loaded. The parameters are
+// removed afterwards so a reload doesn't reopen it; if the board can't load
+// yet, they stay for the reconnect boot.
 function handleCaptureParam() {
   const params = new URLSearchParams(location.search);
-  if (params.get('capture') !== '1') return;
+  const shared = SHARE_PARAMS.some(k => params.has(k));
+  if (params.get('capture') !== '1' && !shared) return;
+
+  const composed = composeSharedTitle(params.get('share_title'), params.get('share_text'), params.get('share_url'));
+  const cutBySignIn = params.get(SHARE_CUT_PARAM) === '1';
   params.delete('capture');
+  SHARE_PARAMS.forEach(k => params.delete(k));
+  params.delete(SHARE_CUT_PARAM);
   const qs = params.toString();
   history.replaceState(null, '', location.pathname + (qs ? `?${qs}` : '') + location.hash);
-  openCapture();
+
+  const limit = document.getElementById('capture-input').maxLength;
+  const { text, note } = fitSharedTitle(composed, limit > 0 ? limit : 500);
+  openCapture(text, note || (cutBySignIn ? 'Shared text was shortened to carry it through sign-in.' : ''));
 }
 
 // ── Connection state: the offline note ──────────────────────

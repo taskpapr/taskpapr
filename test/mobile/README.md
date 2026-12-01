@@ -47,6 +47,13 @@ setup problem.
 - **An AVD**, for example:
   `avdmanager create avd -n taskpapr_pixel -k "system-images;android-37.0;google_apis_playstore;arm64-v8a" -d pixel_10_pro_xl`
 
+- **For the Android app's share check:** JDK 17+ and Gradle access for
+  `android/` (see `android/README.md`), with release signing configured
+  (`TASKPAPR_KEYSTORE_PROPERTIES`). The harness builds the staging flavour
+  pointed at its throwaway server, serves that build's fingerprint from the
+  server's `assetlinks.json` and installs it; without signing it stops with a
+  setup error (exit 2).
+
 Chrome's first-run and promo screens are dismissed automatically.
 
 ## Environment variables
@@ -103,5 +110,10 @@ so the failure state is captured.
   and a SIGTERM'd taskpapr server keeps its SSE streams alive while refusing
   new requests. To simulate the server going away, `stop_server` uses
   SIGKILL.
+- Chrome only passes shared data to a **verified** Trusted Web Activity. In
+  the unverified fallback (a Custom Tab with a URL bar) it opens the plain
+  launch URL and the share is lost. That's why the share check has the
+  throwaway server serve `assetlinks.json` for the build's own signing key:
+  Chrome verifies `http://localhost` against it, no flags needed.
 - Chrome's menu button is labelled "Customize and control Google Chrome",
   or "Update available. More options" when Chrome has a pending update.

@@ -12,6 +12,7 @@ const rateLimit      = require('express-rate-limit');
 const { Store }      = require('express-session');
 const crypto         = require('crypto');
 const { queries, seedDefaultTiles, queryRun, queryOne } = require('./db');
+const { rememberReturnTo, takeReturnTo } = require('./lib/returnTo');
 
 // Auth routes are also rate-limited in server.js, but we apply an explicit limiter
 // here so static analyzers (and future refactors) can't miss the protection.
@@ -476,7 +477,7 @@ function setupAuthRoutes(app, getMeExtra) {
           req.login(req.user, loginErr => {
             if (loginErr) return res.redirect('/login?error=failed');
             if (pendingRef) applyReferral(req.user.id, pendingRef).catch(() => {});
-            res.redirect('/');
+            res.redirect(takeReturnTo(req, res));   // e.g. back to something shared while logged out
           });
         });
       }
@@ -500,7 +501,7 @@ function setupAuthRoutes(app, getMeExtra) {
           req.login(req.user, loginErr => {
             if (loginErr) return res.redirect('/login?error=failed');
             if (pendingRef) applyReferral(req.user.id, pendingRef).catch(() => {});
-            res.redirect('/');
+            res.redirect(takeReturnTo(req, res));   // e.g. back to something shared while logged out
           });
         });
       }
@@ -540,7 +541,7 @@ function setupAuthRoutes(app, getMeExtra) {
           req.login(req.user, loginErr => {
             if (loginErr) return res.redirect('/login?error=failed');
             if (pendingRef) applyReferral(req.user.id, pendingRef).catch(() => {});
-            res.redirect('/');
+            res.redirect(takeReturnTo(req, res));   // e.g. back to something shared while logged out
           });
         });
       }));
@@ -575,6 +576,7 @@ function requireAuth(req, res, next) {
   if (req.xhr || req.path.startsWith('/api/')) {
     return res.status(401).json({ error: 'not authenticated' });
   }
+  rememberReturnTo(req, res);   // come back here after signing in
   res.redirect('/login');
 }
 

@@ -120,8 +120,11 @@ case "$cmd" in
   reverse)   a reverse "tcp:$1" "tcp:$1" >/dev/null ;;
   unreverse) a reverse --remove "tcp:$1" >/dev/null 2>&1 || true ;;
   open)
+    # adb shell runs the command through the device's sh, so quote the URL for
+    # it: unquoted, an '&' between query parameters ends the command and the
+    # rest of the URL is lost.
     a shell am start -n com.android.chrome/com.google.android.apps.chrome.Main \
-      -a android.intent.action.VIEW -d "$1" \
+      -a android.intent.action.VIEW -d "'${1//\'/\'\\\'\'}'" \
       --es com.android.browser.application_id "$CHROME_TAB_ID" >/dev/null 2>&1 ;;
   shot)      a exec-out screencap -p > "$1" ;;
   texts)     dump | grep -oE '(text|content-desc|hint)="[^"]+"' ;;
