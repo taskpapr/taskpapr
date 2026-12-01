@@ -3,9 +3,10 @@
 A small native Android app that opens taskpapr full-screen. It's a
 [Trusted Web Activity](https://developer.chrome.com/docs/android/trusted-web-activity):
 Chrome renders the taskpapr web app, so the UI is the same code as the
-website, and the native part is only a launcher (built with Google's
-[androidbrowserhelper](https://github.com/GoogleChrome/android-browser-helper)).
-A home-screen widget will be added later.
+website, and the native part is a launcher (built with Google's
+[androidbrowserhelper](https://github.com/GoogleChrome/android-browser-helper))
+plus a home-screen widget that shows your Today list (see
+[The Today widget](#the-today-widget)).
 
 There's no Play Store listing; you build the APK and sideload it.
 
@@ -14,7 +15,7 @@ There's no Play Store listing; you build the APK and sideload it.
 | Flavour | Opens | Application ID | App name |
 |---|---|---|---|
 | `prod` | `https://app.taskpapr.com/` | `com.taskpapr.app` | taskpapr |
-| `staging` | `https://taskpapr-staging.onrender.com/` | `com.taskpapr.app.staging` | taskpapr staging |
+| `staging` | `https://staging.taskpapr.com/` | `com.taskpapr.app.staging` | taskpapr staging |
 
 The two have different application IDs, so both can be installed at once. To
 point a build at your own server, change the URLs and host in
@@ -119,6 +120,53 @@ to it. Otherwise it still works, but with a URL bar across the top.
 
 The app declares the matching statement (`asset_statements` in the manifest),
 so verification works in both directions.
+
+## The Today widget
+
+A resizable home-screen widget showing Today's not-done tasks, in the same
+order as the web app's Today list:
+
+- **Tick** a task to complete it.
+- **+** opens quick capture in the app; the **Today** header (or a task's
+  title) opens the app.
+- The footer says when the list was fetched (**Updated 14:05**); tap it to
+  refresh. If a refresh fails it says so and shows the time of the list it's
+  still showing. If taskpapr rejects the widget's key (for example, you deleted
+  it in Settings), the list is replaced by **Reconnect needed**.
+- It refreshes when you tick a task, when you open the app, when you tap the
+  footer, and every 15 minutes in the background while there's a network
+  (Android's minimum interval). Edits you make inside the app show up on the
+  widget at the next of those; the web app runs in Chrome, so the app can't
+  see them as they happen.
+
+### Set it up
+
+The widget calls the taskpapr API with one of your API keys. You paste the
+key once; it's stored encrypted with a key held in the Android Keystore.
+
+1. In taskpapr, open **Settings → API keys**, create a key (for example
+   "Pixel widget") and copy it. It's shown only once.
+2. Install the app (see [Install on a phone](#install-on-a-phone-sideload)).
+   Then add the widget: long-press the home screen → **Widgets** → **taskpapr**,
+   and drag **taskpapr Today** onto the home screen. It says **Connect
+   taskpapr**; tap it. (Later, you can reach the same screen by long-pressing
+   the app icon → **Widget settings**.)
+3. Paste the key and tap **Connect**. It's checked against the server and the
+   widget fills in. **Add widget to home screen** on the same screen is
+   another way to add it.
+
+To stop using the widget, tap **Disconnect** on that screen and delete the
+key in taskpapr's Settings.
+
+### Widget tests
+
+`test/android.sh` also builds the **debug** app
+(`com.taskpapr.app.staging.debug`: its server address can be overridden and
+it allows plain HTTP to `localhost`) and drives the widget against a
+throwaway server on the test host: connect with a real API key, add the
+widget, compare it with the API, tick a task, open quick capture, check the
+refresh paths, sign-in-required Bearer auth, an unreachable server and a
+revoked key.
 
 ## Install on a phone (sideload)
 
