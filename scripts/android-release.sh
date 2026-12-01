@@ -216,16 +216,21 @@ TAG="android-v$VERSION"
 echo "taskpapr android release $TAG from ${SHA:0:12} ($REF) → $REPO$([[ $DRY_RUN == 1 ]] && echo '  [dry run]')"
 [[ $PROD == 1 ]] && info "--prod: the prod flavour is included. Production must serve ANDROID_APP_LINKS for com.taskpapr.app (android/README.md)."
 
-# Changed since the previous release? Markdown under android/ doesn't count:
-# releases are for native changes only.
+# Changed since the latest android-v* release? Markdown under android/
+# doesn't count: releases are for native changes only.
 PREV_TAG=""; PREV_SHA=""
 while read -r sha ref; do
-  [[ "$ref" == "refs/tags/$TAG" || "$ref" == *'^{}' ]] && continue
+  [[ "$ref" == *'^{}' ]] && continue
   PREV_TAG="${ref#refs/tags/}"; PREV_SHA="$sha"
 done < <(git ls-remote --tags origin 'refs/tags/android-v*' | sort -t$'\t' -k2,2V)
 if [[ -n "$PREV_TAG" ]]; then
   git fetch -q origin "refs/tags/$PREV_TAG:refs/tags/$PREV_TAG" || setup_fail "couldn't fetch $PREV_TAG"
   PREV_SHA="$(git rev-parse "$PREV_TAG^{commit}")"
+  # Android (and Obtainium) only install a higher versionCode over an older one.
+  prev_version="${PREV_TAG#android-v}"
+  if [[ "$prev_version" != "$VERSION" && "$(printf '%s\n%s\n' "$prev_version" "$VERSION" | sort -V | tail -1)" != "$VERSION" ]]; then
+    refuse "$VERSION is older than the latest release ($PREV_TAG); phones won't install a downgrade"
+  fi
   CHANGES="$(git log --format='- %s (%h)' "$PREV_SHA..$SHA" -- android/ ':(exclude)android/*.md' ':(exclude)android/**/*.md')"
   if git diff --quiet "$PREV_SHA" "$SHA" -- android/ ':(exclude)android/*.md' ':(exclude)android/**/*.md'; then
     if [[ $ALLOW_UNCHANGED == 1 ]]; then info "nothing under android/ changed since $PREV_TAG; releasing anyway (--allow-unchanged)"
